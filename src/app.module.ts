@@ -28,12 +28,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
             useFactory: async (appConfig: AppConfig) => {
                 return {
                     type: 'postgres',
-                    url: appConfig.POSTGRES_URI, // <--- В TypeORM именно `url`, а не `uri`
+                    url: appConfig.POSTGRES_URI, // <--- В TypeORM параметр называется именно `url`, а не `uri, как в нашем конфиге`
                     ssl: {
                         rejectUnauthorized: false, // Необходим для Neon/Supabase
                     },
-                    autoLoadEntities: true, // надо поменять на true убдет когда будем полноценно использовать TypeORM
-                    synchronize: true, // надо поменять на true убдет когда будем полноценно использовать TypeORM
+                    autoLoadEntities: true, // надо поменять на false убдет когда будем полноценно использовать TypeORM
+                    synchronize: false, // надо поменять на false убдет когда будем полноценно использовать TypeORM
                     logging: false,
                 };
             },
