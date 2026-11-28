@@ -14,7 +14,7 @@
     "start:dev": "cross-env NODE_ENV=development nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "migration:generate": "typeorm-ts-node-esm migration:generate ./src/db/migrations/migration -d ./src/db/config.data-source.ts",
+    "migration:generate": "cross-env NODE_ENV=development node --import ts-node/esm ./node_modules/typeorm/cli.js migration:generate ./src/db/migrations/migration -d ./src/db/config.data-source.ts",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",
