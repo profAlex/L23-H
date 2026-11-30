@@ -42,9 +42,6 @@ import { GetCommentById } from '../application/usecases/get-comment-by-id.usecas
 @Controller('comments')
 export class CommentsController {
     constructor(
-        private commentsQueryRepository: CommentsQueryRepository,
-        private commentsCommandRepository: CommentsCommandRepository,
-        private commentsService: CommentsService,
         private readonly commandBus: CommandBus,
         private readonly queryBus: QueryBus,
     ) {

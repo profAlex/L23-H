@@ -85,3 +85,29 @@ export class User extends BaseDBEntity {
         });
     }
 }
+//
+// -- auto-generated definition
+// create table users
+// (
+//     id                                 uuid                     default gen_random_uuid() not null
+// primary key,
+//     login                              varchar(255)                                       not null
+// unique,
+//     password_hash                      varchar(255)                                       not null,
+//     email                              varchar(255)                                       not null
+// unique,
+//     first_name                         varchar(255)                                       not null,
+//     last_name                          varchar(255)                                       not null,
+//     is_email_confirmed                 boolean                  default false             not null,
+//     email_confirmation_code            varchar(255),
+//     email_confirmation_expiration_date timestamp with time zone,
+//     recovery_code                      varchar(255),
+//     recovery_code_expiration_date      timestamp with time zone,
+//     created_at                         timestamp with time zone default now()             not null,
+//     updated_at                         timestamp with time zone default now()             not null,
+//     deleted_at                         timestamp with time zone,
+//     version                            integer                  default 1                 not null
+// );
+//
+// alter table users
+// owner to neondb_owner;

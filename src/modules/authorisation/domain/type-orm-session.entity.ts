@@ -1,4 +1,4 @@
-import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { User } from '../../user-accounts/domain/type-orm-user.entity';
 import { BaseDBEntity } from '../../../core/postgres_db_entities/baseDBEntity';
 import { SQLUserSession } from './sql-session.entity';
@@ -23,8 +23,16 @@ export class UserSession extends BaseDBEntity {
     @Column({ type: 'timestamptz', name: 'expires_at', nullable: false })
     expires_at: Date;
 
+    // @ManyToOne(() => User, (user) => user.sessions, { onDelete: 'CASCADE' })
+    // @JoinColumn({ name: 'user_id' })
+    // user: User;
+
     @ManyToOne(() => User, (user) => user.sessions, { onDelete: 'CASCADE' })
-    @JoinColumn({ name: 'user_id' })
+    @JoinColumn({
+        name: 'user_id',
+        foreignKeyConstraintName: 'user_sessions_user_id_fk' // 👈 Кастомное имя внешнего ключа
+    })
+    @Index() // создаст обычный индекс по колонке user_id для производиттельного поиска
     user: User;
 
     // Статический метод для перекладывания данных из доменной модели в TypeORM-сущность
