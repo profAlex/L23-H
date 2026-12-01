@@ -1,17 +1,15 @@
-
 import { InjectModel } from '@nestjs/mongoose';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import {
-    SQLCommentViewDto,
-} from '../../api/view-dto/comments.view-dto';
+import { SQLCommentViewDto } from '../../api/view-dto/comments.view-dto';
 import { GetCommentsQueryParams } from '../../api/input-dto/get-comments-query-params.input-dto';
 import { PaginatedViewDto } from '../../../../../core/dto/base.paginated.view-dto';
 import { SortDirection } from '../../../../../core/dto/base.query-params.input-dto';
 import { FlattenMaps, Types } from 'mongoose';
 import { LikeStatus } from '../../../../../core/enums/like-status.enum';
 import { CommentLikesQueryRepository } from '../../../likes/infrastructure/query/comment-likes.query-repository';
-import { DataSource } from 'typeorm';
-
+import { DataSource, Repository } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Comment } from '../../domain/type-orm-comment.entity';
 
 export interface SQLcommentQueryRawDto {
     id: string;
@@ -29,8 +27,63 @@ export class CommentsQueryRepository {
     constructor(
         private readonly commentLikesQueryRepository: CommentLikesQueryRepository,
         private readonly dataSource: DataSource,
+        @InjectRepository(Comment)
+        private readonly commentRepository: Repository<Comment>,
     ) {}
 
+    // async SQLgetCommentById(
+    //     commentId: string,
+    //     userId?: string | undefined,
+    // ): Promise<SQLCommentViewDto | null> {
+    //     // {
+    //     //     "id": "string",
+    //     //     "content": "string",
+    //     //     "commentatorInfo": {
+    //     //         "userId": "string",
+    //     //         "userLogin": "string"
+    //     //     },
+    //     //     "createdAt": "2026-09-25T19:08:52.356Z",
+    //     //     "likesInfo": {
+    //     //         "likesCount": 0,
+    //     //         "dislikesCount": 0,
+    //     //         "myStatus": "None"
+    //     //     }
+    //     // }
+    //
+    //     const commentInfoQuery = `
+    //         SELECT c.id,
+    //                c.content,
+    //                c.user_id                  AS "userId",
+    //                u.login                    AS "userLogin",
+    //                c.created_at               AS "createdAt",
+    //                c.likes_count              AS "likesCount",
+    //                c.dislikes_count           AS "dislikesCount",
+    //                COALESCE(l.status, 'None') AS "myStatus"
+    //         FROM public.comments c
+    //                  -- Пользователя и лайки соединяем через LEFT JOIN (юзер может быть удален, а лайка может не быть)
+    //                  LEFT JOIN public.users u ON c.user_id = u.id AND u.deleted_at IS NULL
+    //                  LEFT JOIN public.comment_likes l ON c.id = l.comment_id AND l.user_id = $1
+    //
+    //             -- Пост и Блог проверяем строго через INNER JOIN
+    //                  INNER JOIN public.posts p ON c.post_id = p.id
+    //                  INNER JOIN public.blogs b ON p.blog_id = b.id
+    //         WHERE c.id = $2
+    //           -- Вся цепочка родительских объектов должна быть не удалена, чтобы гарантировать lazy cascade soft deletion
+    //           AND c.deleted_at IS NULL
+    //           AND p.deleted_at IS NULL
+    //           AND b.deleted_at IS NULL;
+    //     `;
+    //
+    //     const [commentRow] = await this.dataSource.query<
+    //         SQLcommentQueryRawDto[]
+    //     >(commentInfoQuery, [userId ?? null, commentId]);
+    //
+    //     if (!commentRow) {
+    //         return null;
+    //     }
+    //
+    //     return SQLCommentViewDto.mapSQLRowToView(commentRow);
+    // }
 
     async SQLgetCommentById(
         commentId: string,
@@ -51,33 +104,32 @@ export class CommentsQueryRepository {
         //     }
         // }
 
-        const commentInfoQuery = `
-            SELECT c.id,
-                   c.content,
-                   c.user_id                  AS "userId",
-                   u.login                    AS "userLogin",
-                   c.created_at               AS "createdAt",
-                   c.likes_count              AS "likesCount",
-                   c.dislikes_count           AS "dislikesCount",
-                   COALESCE(l.status, 'None') AS "myStatus"
-            FROM public.comments c
-                     -- Пользователя и лайки соединяем через LEFT JOIN (юзер может быть удален, а лайка может не быть)
-                     LEFT JOIN public.users u ON c.user_id = u.id AND u.deleted_at IS NULL
-                     LEFT JOIN public.comment_likes l ON c.id = l.comment_id AND l.user_id = $1
+        const queryBuilder = this.commentRepository.createQueryBuilder('c');
 
-                -- Пост и Блог проверяем строго через INNER JOIN 
-                     INNER JOIN public.posts p ON c.post_id = p.id
-                     INNER JOIN public.blogs b ON p.blog_id = b.id
-            WHERE c.id = $2
-              -- Вся цепочка родительских объектов должна быть не удалена, чтобы гарантировать lazy cascade soft deletion
-              AND c.deleted_at IS NULL
-              AND p.deleted_at IS NULL
-              AND b.deleted_at IS NULL;
-        `;
+        // соединяем с юзером (автором комментария)
+        queryBuilder.leftJoin('users', 'u', 'c.user_id = u.id AND u.deleted_at IS NULL')
+        queryBuilder.leftJoin('comment_likes', 'cl', 'cl.comment_id = c.id AND cl.user_id = :sentUserId',
+            { sentUserId: userId ?? null });
 
-        const [commentRow] = await this.dataSource.query<
-            SQLcommentQueryRawDto[]
-        >(commentInfoQuery, [userId ?? null, commentId]);
+        queryBuilder.innerJoin('posts', 'p', 'c.post_id = p.id AND p.deleted_at IS NULL');
+        queryBuilder.innerJoin('blogs', 'b', 'p.blog_id = b.id AND b.deleted_at IS NULL');
+
+        queryBuilder.where('c.deleted_at IS NULL');
+        queryBuilder.andWhere('c.id = :sentCommentId', {sentCommentId: commentId});
+        // queryBuilder.andWhere('u.deleted_at IS NULL');
+
+        queryBuilder.select([
+            'c.id AS "id"',
+            'c.content AS "content"',
+            'c.user_id AS "userId"',
+            'u.login AS "userLogin"',
+            'c.created_at AS "createdAt"',
+            'c.likes_count AS "likesCount"',
+            'c.dislikes_count AS "dislikesCount"',
+            'COALESCE(cl.status, \'None\') AS "myStatus"',
+        ]);
+
+        const commentRow = await queryBuilder.getRawOne();
 
         if (!commentRow) {
             return null;
@@ -85,6 +137,7 @@ export class CommentsQueryRepository {
 
         return SQLCommentViewDto.mapSQLRowToView(commentRow);
     }
+
 
     async SQLgetCommentsByPostId({
         postId,
@@ -160,8 +213,8 @@ export class CommentsQueryRepository {
         const countQuery = `
             SELECT COUNT(*)::int AS "totalCount"
             FROM public.comments c
-                 INNER JOIN public.posts p ON p.id = c.post_id
-                 INNER JOIN public.blogs b ON b.id = p.blog_id
+                     INNER JOIN public.posts p ON p.id = c.post_id
+                     INNER JOIN public.blogs b ON b.id = p.blog_id
             WHERE c.deleted_at IS NULL
               AND p.deleted_at IS NULL
               AND b.deleted_at IS NULL
