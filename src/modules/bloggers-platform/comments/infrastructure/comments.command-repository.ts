@@ -59,32 +59,44 @@ export class CommentsCommandRepository {
     }
 
 
+    // async SQLsaveCreate(comment: SQLComment): Promise<string> {
+    //     const query = `
+    //         INSERT INTO comments (content, post_id, user_id, likes_count, dislikes_count, created_at, updated_at,
+    //                               deleted_at)
+    //         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    //         RETURNING id;
+    //     `;
+    //
+    //     const queryParams = [
+    //         comment.content,
+    //         comment.postId,
+    //         comment.userId,
+    //         comment.likesCount,
+    //         comment.dislikesCount,
+    //         comment.createdAt,
+    //         comment.updatedAt,
+    //         comment.deletedAt,
+    //     ];
+    //
+    //     const [result] = await this.dataSource.query<{ id: string }[]>(
+    //         query,
+    //         queryParams,
+    //     );
+    //
+    //     return result.id;
+    // }
+
+
     async SQLsaveCreate(comment: SQLComment): Promise<string> {
-        const query = `
-            INSERT INTO comments (content, post_id, user_id, likes_count, dislikes_count, created_at, updated_at,
-                                  deleted_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            RETURNING id;
-        `;
+        // сначала конвертируем доменную модель в TypeORM сущность
+        const commentEntity = Comment.fromDomainToEntity(comment);
 
-        const queryParams = [
-            comment.content,
-            comment.postId,
-            comment.userId,
-            comment.likesCount,
-            comment.dislikesCount,
-            comment.createdAt,
-            comment.updatedAt,
-            comment.deletedAt,
-        ];
+        // сохраняем через стандартный .save()
+        const newComment = await this.commentRepository.save(commentEntity);
 
-        const [result] = await this.dataSource.query<{ id: string }[]>(
-            query,
-            queryParams,
-        );
-
-        return result.id;
+        return newComment.id;
     }
+
 
     // async SQLifCommentExists(commentId: string): Promise<boolean> {
     //     const query = `
