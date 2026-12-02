@@ -45,21 +45,32 @@ export class PostsQueryRepository {
         private readonly postRepository: Repository<Post>,
     ) {}
 
-    async SQLifPostExists(id: string): Promise<boolean> {
-        const query = `
-            SELECT EXISTS (
-                SELECT 1
-                FROM public.posts p
-                    INNER JOIN public.blogs b ON p.blog_id = b.id
-                WHERE p.id = $1 
-                    AND p.deleted_at IS NULL
-                    AND b.deleted_at IS NULL
-            ) as "exists";
-        `;
+    // async SQLifPostExists(id: string): Promise<boolean> {
+    //     const query = `
+    //         SELECT EXISTS (
+    //             SELECT 1
+    //             FROM public.posts p
+    //                 INNER JOIN public.blogs b ON p.blog_id = b.id
+    //             WHERE p.id = $1
+    //                 AND p.deleted_at IS NULL
+    //                 AND b.deleted_at IS NULL
+    //         ) as "exists";
+    //     `;
+    //
+    //     const [resultRow] = await this.dataSource.query<{exists: boolean}[]>(query, [id]);
+    //
+    //     return resultRow?.exists ?? false;
+    // }
 
-        const [resultRow] = await this.dataSource.query<{exists: boolean}[]>(query, [id]);
+    async SQLifPostExists(postId: string): Promise<boolean> {
+        const count = await this.postRepository
+            .createQueryBuilder('p')
+            .innerJoin('p.blog', 'b', 'b.deleted_at IS NULL')
+            .where('p.id = :sentPostId AND p.deleted_at IS NULL', { sentPostId: postId })
+            .getCount();
 
-        return resultRow?.exists ?? false;
+        return count > 0;
+
     }
 
     // async SQLgetPostsByBlogId({

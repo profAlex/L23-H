@@ -133,103 +133,188 @@ export class CommentsQueryRepository {
     }
 
 
+    // async SQLgetCommentsByPostId({
+    //     postId,
+    //     query,
+    //     userId,
+    // }: {
+    //     postId: string;
+    //     query: GetCommentsQueryParams;
+    //     userId?: string | undefined;
+    // }): Promise<PaginatedViewDto<SQLCommentViewDto>> {
+    //     // ITEMS VIEW STRUCTURE
+    //     /*
+    //     {
+    //         "pagesCount": 0,
+    //         "page": 0,
+    //         "pageSize": 0,
+    //         "totalCount": 0,
+    //         "items": [
+    //             {
+    //                 "id": "string",
+    //                 "content": "string",
+    //                 "commentatorInfo": {
+    //                     "userId": "string",
+    //                     "userLogin": "string"
+    //                 },
+    //                 "createdAt": "2026-10-01T20:37:02.725Z",
+    //                 "likesInfo": {
+    //                     "likesCount": 0,
+    //                     "dislikesCount": 0,
+    //                     "myStatus": "None"
+    //                 }
+    //             }
+    //         ]
+    //     }
+    //     */
+    //
+    //     const { sortBy, sortDirection, pageNumber, pageSize } = query;
+    //
+    //     const sortingMap: Record<string, string> = {
+    //         id: 'c.id',
+    //         content: 'c.content',
+    //         createdAt: 'c.created_at',
+    //     };
+    //
+    //     const sortingClause = sortingMap[sortBy] || 'c.created_at';
+    //     const directionClause =
+    //         sortDirection?.trim().toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+    //     const limit = pageSize;
+    //     const offset = query.calculateSkip();
+    //
+    //     const commentInfoQuery = `
+    //         SELECT c.id,
+    //                c.content,
+    //                c.user_id                   AS "userId",
+    //                u.login                     AS "userLogin",
+    //                c.created_at                AS "createdAt",
+    //                c.likes_count               AS "likesCount",
+    //                c.dislikes_count            AS "dislikesCount",
+    //                COALESCE(cl.status, 'None') AS "myStatus"
+    //         FROM comments c
+    //                  LEFT JOIN users u ON u.id = c.user_id
+    //                  LEFT JOIN comment_likes cl ON c.id = cl.comment_id AND cl.user_id = $1
+    //                  INNER JOIN public.posts p ON p.id = c.post_id
+    //                  INNER JOIN public.blogs b ON b.id = p.blog_id
+    //         WHERE c.post_id = $2
+    //           AND c.deleted_at IS NULL
+    //           AND p.deleted_at IS NULL
+    //           AND b.deleted_at IS NULL
+    //         ORDER BY ${sortingClause} ${directionClause}
+    //         LIMIT $3 OFFSET $4;
+    //     `;
+    //
+    //     const countQuery = `
+    //         SELECT COUNT(*)::int AS "totalCount"
+    //         FROM public.comments c
+    //                  INNER JOIN public.posts p ON p.id = c.post_id
+    //                  INNER JOIN public.blogs b ON b.id = p.blog_id
+    //         WHERE c.deleted_at IS NULL
+    //           AND p.deleted_at IS NULL
+    //           AND b.deleted_at IS NULL
+    //           AND c.post_id = $1;
+    //     `;
+    //
+    //     const [commentRows, countResult] = await Promise.all([
+    //         this.dataSource.query<SQLcommentQueryRawDto[]>(commentInfoQuery, [
+    //             userId ?? null,
+    //             postId,
+    //             limit,
+    //             offset,
+    //         ]),
+    //         this.dataSource.query<{ totalCount: number }[]>(countQuery, [
+    //             postId,
+    //         ]),
+    //     ]);
+    //
+    //     const totalCount = countResult[0]?.totalCount ?? 0;
+    //
+    //     // сразу возвращаем пустой результат и не делаем 2-й запрос если постов нет
+    //     if (!commentRows.length) {
+    //         return PaginatedViewDto.mapToView<SQLCommentViewDto>({
+    //             items: [],
+    //             page: pageNumber,
+    //             size: pageSize,
+    //             totalCount: totalCount,
+    //         });
+    //     }
+    //
+    //     return PaginatedViewDto.mapToView<SQLCommentViewDto>({
+    //         items: commentRows.map((comment) =>
+    //             SQLCommentViewDto.mapSQLRowToView(comment),
+    //         ),
+    //         page: pageNumber,
+    //         size: pageSize,
+    //         totalCount: totalCount,
+    //     });
+    // }
+
+
     async SQLgetCommentsByPostId({
-        postId,
-        query,
-        userId,
-    }: {
+                                     postId,
+                                     query,
+                                     userId,
+                                 }: {
         postId: string;
         query: GetCommentsQueryParams;
         userId?: string | undefined;
     }): Promise<PaginatedViewDto<SQLCommentViewDto>> {
-        // ITEMS VIEW STRUCTURE
-        /*
-        {
-            "pagesCount": 0,
-            "page": 0,
-            "pageSize": 0,
-            "totalCount": 0,
-            "items": [
-                {
-                    "id": "string",
-                    "content": "string",
-                    "commentatorInfo": {
-                        "userId": "string",
-                        "userLogin": "string"
-                    },
-                    "createdAt": "2026-10-01T20:37:02.725Z",
-                    "likesInfo": {
-                        "likesCount": 0,
-                        "dislikesCount": 0,
-                        "myStatus": "None"
-                    }
-                }
-            ]
-        }
-        */
-
         const { sortBy, sortDirection, pageNumber, pageSize } = query;
 
+        const queryBuilder = this.commentRepository.createQueryBuilder('c');
+
+        // джоины
+        queryBuilder.leftJoin('users', 'u', 'u.id = c.user_id');
+        queryBuilder.leftJoin(
+            'comment_likes',
+            'cl',
+            'cl.comment_id = c.id AND cl.user_id = :sentUserId',
+            { sentUserId: userId ?? null },
+        );
+        queryBuilder.innerJoin('c.post', 'p');
+        queryBuilder.innerJoin('p.blog', 'b');
+
+        queryBuilder.where('c.deleted_at IS NULL');
+        queryBuilder.andWhere('p.deleted_at IS NULL');
+        queryBuilder.andWhere('b.deleted_at IS NULL');
+        queryBuilder.andWhere('c.post_id = :postId', { postId });
+
+        // считаем общее количество СТРОГО ДО сортировки, офсетов и лимитов
+        const totalCount = await queryBuilder.getCount();
+
+        // сортировка
         const sortingMap: Record<string, string> = {
             id: 'c.id',
             content: 'c.content',
             createdAt: 'c.created_at',
         };
 
-        const sortingClause = sortingMap[sortBy] || 'c.created_at';
+        const sortByColumn = sortingMap[sortBy] || 'c.created_at';
         const directionClause =
             sortDirection?.trim().toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
-        const limit = pageSize;
-        const offset = query.calculateSkip();
 
-        const commentInfoQuery = `
-            SELECT c.id,
-                   c.content,
-                   c.user_id                   AS "userId",
-                   u.login                     AS "userLogin",
-                   c.created_at                AS "createdAt",
-                   c.likes_count               AS "likesCount",
-                   c.dislikes_count            AS "dislikesCount",
-                   COALESCE(cl.status, 'None') AS "myStatus"
-            FROM comments c
-                     LEFT JOIN users u ON u.id = c.user_id
-                     LEFT JOIN comment_likes cl ON c.id = cl.comment_id AND cl.user_id = $1
-                     INNER JOIN public.posts p ON p.id = c.post_id
-                     INNER JOIN public.blogs b ON b.id = p.blog_id
-            WHERE c.post_id = $2
-              AND c.deleted_at IS NULL
-              AND p.deleted_at IS NULL
-              AND b.deleted_at IS NULL
-            ORDER BY ${sortingClause} ${directionClause}
-            LIMIT $3 OFFSET $4;
-        `;
+        queryBuilder.orderBy(sortByColumn, directionClause);
 
-        const countQuery = `
-            SELECT COUNT(*)::int AS "totalCount"
-            FROM public.comments c
-                     INNER JOIN public.posts p ON p.id = c.post_id
-                     INNER JOIN public.blogs b ON b.id = p.blog_id
-            WHERE c.deleted_at IS NULL
-              AND p.deleted_at IS NULL
-              AND b.deleted_at IS NULL
-              AND c.post_id = $1;
-        `;
+        // пагинация как и в методе SQLgetPostsByBlogId
+        const skip = query.calculateSkip();
+        queryBuilder.offset(skip);
+        queryBuilder.limit(pageSize);
 
-        const [commentRows, countResult] = await Promise.all([
-            this.dataSource.query<SQLcommentQueryRawDto[]>(commentInfoQuery, [
-                userId ?? null,
-                postId,
-                limit,
-                offset,
-            ]),
-            this.dataSource.query<{ totalCount: number }[]>(countQuery, [
-                postId,
-            ]),
+        // выбор полей с маппингом в плоские camelCase ключи (чеез getRawMany)
+        queryBuilder.select([
+            'c.id AS "id"',
+            'c.content AS "content"',
+            'c.user_id AS "userId"',
+            'u.login AS "userLogin"',
+            'c.created_at AS "createdAt"',
+            'c.likes_count AS "likesCount"',
+            'c.dislikes_count AS "dislikesCount"',
+            'COALESCE(cl.status, \'None\') AS "myStatus"',
         ]);
 
-        const totalCount = countResult[0]?.totalCount ?? 0;
+        const commentRows = await queryBuilder.getRawMany();
 
-        // сразу возвращаем пустой результат и не делаем 2-й запрос если постов нет
+        // если комментариев нет — сразу отдаем пустой результат
         if (!commentRows.length) {
             return PaginatedViewDto.mapToView<SQLCommentViewDto>({
                 items: [],
@@ -239,6 +324,7 @@ export class CommentsQueryRepository {
             });
         }
 
+        // возвращаем смаппленные элементы
         return PaginatedViewDto.mapToView<SQLCommentViewDto>({
             items: commentRows.map((comment) =>
                 SQLCommentViewDto.mapSQLRowToView(comment),
