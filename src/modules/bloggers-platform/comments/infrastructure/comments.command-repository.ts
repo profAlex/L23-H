@@ -31,23 +31,33 @@ export class CommentsCommandRepository {
         private readonly commentRepository: Repository<Comment>,
     ) {}
 
-    async SQLsaveUpdate(comment: SQLComment): Promise<void> {
-        const query = `
-            UPDATE comments
-            SET content    = $2,
-                updated_at = $3,
-                deleted_at = $4
-            WHERE id = $1;
-        `;
-        const queryParams = [
-            comment.id,
-            comment.content,
-            comment.updatedAt,
-            comment.deletedAt,
-        ];
+    // async SQLsaveUpdate(comment: SQLComment): Promise<void> {
+    //     const query = `
+    //         UPDATE comments
+    //         SET content    = $2,
+    //             updated_at = $3,
+    //             deleted_at = $4
+    //         WHERE id = $1;
+    //     `;
+    //     const queryParams = [
+    //         comment.id,
+    //         comment.content,
+    //         comment.updatedAt,
+    //         comment.deletedAt,
+    //     ];
+    //
+    //     await this.dataSource.query(query, queryParams);
+    // }
 
-        await this.dataSource.query(query, queryParams);
+
+    async SQLsaveUpdate(comment: SQLComment): Promise<void> {
+        // сначала конвертируем доменную модель в TypeORM сущность
+        const commentEntity = Comment.fromDomainToEntity(comment);
+
+        // сохраняем через стандартный .save()
+        await this.commentRepository.save(commentEntity);
     }
+
 
     async SQLsaveCreate(comment: SQLComment): Promise<string> {
         const query = `
@@ -211,7 +221,6 @@ export class CommentsCommandRepository {
     //     await this.dataSource.query(query, [commentId]);
     // }
 
-
     async SQLswitchToDislikeCommentCounter(commentId: string): Promise<void> {
         await this.commentRepository
             .createQueryBuilder()
@@ -226,31 +235,62 @@ export class CommentsCommandRepository {
             .execute();
     }
 
+    // async SQLfindCommentById(commentId: string): Promise<SQLComment | null> {
+    //     const query = `
+    //         SELECT c.id,
+    //                c.content,
+    //                c.post_id        AS "postId",
+    //                c.user_id        AS "userId",
+    //                c.likes_count    AS "likesCount",
+    //                c.dislikes_count AS "dislikesCount",
+    //                c.created_at     AS "createdAt",
+    //                c.updated_at     AS "updatedAt",
+    //                c.deleted_at     AS "deletedAt"
+    //         FROM public.comments c
+    //                  INNER JOIN public.posts p ON c.post_id = p.id
+    //                  INNER JOIN public.blogs b ON p.blog_id = b.id
+    //         WHERE c.id = $1
+    //           AND c.deleted_at IS NULL
+    //           AND p.deleted_at IS NULL
+    //           AND b.deleted_at IS NULL;
+    //     `;
+    //
+    //     const [commentRow] = await this.dataSource.query<SQLRawCommentDto[]>(
+    //         query,
+    //         [commentId],
+    //     );
+    //
+    //     if (!commentRow) {
+    //         return null;
+    //     }
+    //
+    //     return SQLComment.reconstructInstance(commentRow);
+    // }
 
     async SQLfindCommentById(commentId: string): Promise<SQLComment | null> {
-        const query = `
-            SELECT c.id,
-                   c.content,
-                   c.post_id        AS "postId",
-                   c.user_id        AS "userId",
-                   c.likes_count    AS "likesCount",
-                   c.dislikes_count AS "dislikesCount",
-                   c.created_at     AS "createdAt",
-                   c.updated_at     AS "updatedAt",
-                   c.deleted_at     AS "deletedAt"
-            FROM public.comments c
-                     INNER JOIN public.posts p ON c.post_id = p.id
-                     INNER JOIN public.blogs b ON p.blog_id = b.id
-            WHERE c.id = $1
-              AND c.deleted_at IS NULL
-              AND p.deleted_at IS NULL
-              AND b.deleted_at IS NULL;
-        `;
+        const queryBuilder = this.commentRepository.createQueryBuilder('c');
+        queryBuilder.where('c.id = :sentCommentId AND c.deleted_at IS NULL', {
+            sentCommentId: commentId,
+        });
 
-        const [commentRow] = await this.dataSource.query<SQLRawCommentDto[]>(
-            query,
-            [commentId],
-        );
+        // queryBuilder.innerJoin('posts', 'p', 'p.id = c.post_id AND p.deleted_at IS NULL');
+        queryBuilder.innerJoin('c.post', 'p', 'p.deleted_at IS NULL');
+        // queryBuilder.innerJoin('blogs', 'b', 'b.id = p.blog_id AND b.deleted_at IS NULL');
+        queryBuilder.innerJoin('p.blog', 'b', 'b.deleted_at IS NULL');
+
+        queryBuilder.select([
+            'c.id             AS "id"',
+            'c.content        AS "content"',
+            'c.post_id        AS "postId"',
+            'c.user_id        AS "userId"',
+            'c.likes_count    AS "likesCount"',
+            'c.dislikes_count AS "dislikesCount"',
+            'c.created_at     AS "createdAt"',
+            'c.updated_at     AS "updatedAt"',
+            'c.deleted_at     AS "deletedAt"',
+        ]);
+
+        const commentRow = await queryBuilder.getRawOne();
 
         if (!commentRow) {
             return null;

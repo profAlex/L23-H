@@ -38,8 +38,6 @@ export class UpdateCommentByIdHandler implements ICommandHandler<UpdateCommentBy
 
         // console.warn('<---- commentId which was found: ', comment?.id);
 
-
-
         if (userId !== comment.userId) {
             throw new DomainException({
                 code: DomainExceptionCode.Forbidden,
