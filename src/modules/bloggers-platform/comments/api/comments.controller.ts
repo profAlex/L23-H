@@ -57,11 +57,6 @@ export class CommentsController {
         @Param('id') commentId: string,
         @ExtractUserIfExistsFromRequest() user: UserAccessTokenContextDto,
     ): Promise<SQLCommentViewDto> {
-        // const comment = await this.commentsQueryRepository.getCommentById(
-        //     commentId,
-        //     user.userId,
-        // );
-
         return this.queryBus.execute<SQLCommentViewDto>(
             new GetCommentById(commentId, user?.userId),
         );

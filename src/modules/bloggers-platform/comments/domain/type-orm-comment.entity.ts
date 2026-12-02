@@ -10,16 +10,16 @@ export class Comment extends BaseDBEntity {
 
     @Column({ name: 'post_id', type: 'uuid', nullable: false })
     @Index()
-    postId: string;
+    post_id: string;
 
     @Column({ name: 'user_id', type: 'uuid', nullable: false })
-    userId: string;
+    user_id: string;
 
     @Column({ name: 'likes_count', type: 'int', default: 0, nullable: false })
-    likesCount: number = 0;
+    likes_count: number = 0;
 
     @Column({ name: 'dislikes_count', type: 'int', default: 0, nullable: false })
-    dislikesCount: number = 0;
+    dislikes_count: number = 0;
 
     // связь с постом
     @ManyToOne(() => Post, /*(post) => post.comments,*/ { onDelete: 'CASCADE' })

@@ -5,9 +5,11 @@ import { PaginatedViewDto } from '../../../../core/dto/base.paginated.view-dto';
 import { SortDirection } from '../../../../core/dto/base.query-params.input-dto';
 import { CreateCommentApiInputDto } from '../api/input-dto/create-comment.api.input-dto';
 import { LikeStatus } from '../../../../core/enums/like-status.enum';
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull, Repository } from 'typeorm';
 import { CounterDirection } from '../../likes/infrastructure/comment-likes.command-repository';
 import { SQLComment } from '../domain/sql-comment.entity';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Comment } from '../domain/type-orm-comment.entity';
 
 export interface SQLRawCommentDto {
     id: string;
@@ -25,6 +27,8 @@ export interface SQLRawCommentDto {
 export class CommentsCommandRepository {
     constructor(
         private readonly dataSource: DataSource,
+        @InjectRepository(Comment)
+        private readonly commentRepository: Repository<Comment>,
     ) {}
 
     async SQLsaveUpdate(comment: SQLComment): Promise<void> {
@@ -64,82 +68,162 @@ export class CommentsCommandRepository {
             comment.deletedAt,
         ];
 
-        const [result] = await this.dataSource.query<{id:string}[]>(query, queryParams);
+        const [result] = await this.dataSource.query<{ id: string }[]>(
+            query,
+            queryParams,
+        );
 
         return result.id;
     }
 
+    // async SQLifCommentExists(commentId: string): Promise<boolean> {
+    //     const query = `
+    //         SELECT EXISTS (SELECT 1
+    //                        FROM comments c
+    //                                 INNER JOIN posts p ON c.post_id = p.id
+    //                                 INNER JOIN blogs b ON p.blog_id = b.id
+    //                        WHERE c.id = $1
+    //                          AND c.deleted_at IS NULL
+    //                          AND p.deleted_at IS NULL
+    //                          AND b.deleted_at IS NULL) AS "exists";
+    //     `;
+    //
+    //     const [queryRow] = await this.dataSource.query<{ exists: boolean }[]>(
+    //         query,
+    //         [commentId]
+    //     );
+    //
+    //     return queryRow?.exists ?? false; // на случай если queryRow вернется как undefined по каким-то причинам
+    // }
 
     async SQLifCommentExists(commentId: string): Promise<boolean> {
-        const query = `
-            SELECT EXISTS (SELECT 1
-                           FROM comments c
-                                    INNER JOIN posts p ON c.post_id = p.id
-                                    INNER JOIN blogs b ON p.blog_id = b.id
-                           WHERE c.id = $1
-                             AND c.deleted_at IS NULL
-                             AND p.deleted_at IS NULL
-                             AND b.deleted_at IS NULL) AS "exists";
-        `;
+        const count = await this.commentRepository
+            .createQueryBuilder('c')
+            .innerJoin('c.post', 'p', 'p.deleted_at IS NULL')
+            .innerJoin('p.blog', 'b', 'b.deleted_at IS NULL')
+            .where('c.id = :commentId', { commentId })
+            .andWhere('c.deleted_at IS NULL')
+            .getCount();
 
-        const [queryRow] = await this.dataSource.query<{ exists: boolean }[]>(
-            query,
-            [commentId]
-        );
-
-        return queryRow?.exists ?? false; // на случай если queryRow вернется как undefined по каким-то причинам
+        return count > 0;
     }
+
+    // async SQLchangeCommentLikesCounter(
+    //     commentId: string,
+    //     direction: CounterDirection,
+    // ): Promise<void> {
+    //     const query = `
+    //         UPDATE public.comments
+    //         SET likes_count = GREATEST(0, likes_count + $2)
+    //         WHERE id = $1
+    //           AND deleted_at IS NULL;
+    //     `;
+    //
+    //     await this.dataSource.query(query, [commentId, direction]);
+    // }
 
     async SQLchangeCommentLikesCounter(
         commentId: string,
-        direction: CounterDirection,
+        direction: CounterDirection, // число: 1 или -1
     ): Promise<void> {
-        const query = `
-            UPDATE public.comments
-            SET likes_count = GREATEST(0, likes_count + $2)
-            WHERE id = $1
-              AND deleted_at IS NULL;
-        `;
-
-        await this.dataSource.query(query, [commentId, direction]);
+        await this.commentRepository
+            .createQueryBuilder()
+            .update(Comment)
+            .set({
+                // встроенный SQL-выразитель для безопасной математики
+                likes_count: () => `GREATEST(0, likes_count + :sentDirection)`,
+            })
+            .where('id = :sentCommentId AND deleted_at IS NULL', {
+                sentCommentId: commentId,
+            })
+            .setParameter('sentDirection', direction)
+            .execute();
     }
+
+    // async SQLchangeCommentDislikesCounter(
+    //     commentId: string,
+    //     direction: CounterDirection,
+    // ): Promise<void> {
+    //     const query = `
+    //         UPDATE public.comments
+    //         SET dislikes_count = GREATEST(0, dislikes_count + $2)
+    //         WHERE id = $1
+    //           AND deleted_at IS NULL;
+    //     `;
+    //
+    //     await this.dataSource.query(query, [commentId, direction]);
+    // }
 
     async SQLchangeCommentDislikesCounter(
         commentId: string,
         direction: CounterDirection,
     ): Promise<void> {
-        const query = `
-            UPDATE public.comments
-            SET dislikes_count = GREATEST(0, dislikes_count + $2)
-            WHERE id = $1
-              AND deleted_at IS NULL;
-        `;
-
-        await this.dataSource.query(query, [commentId, direction]);
+        await this.commentRepository
+            .createQueryBuilder()
+            .update(Comment)
+            .set({
+                // встроенный SQL-выразитель для безопасной математики
+                dislikes_count: () =>
+                    `GREATEST(0, dislikes_count + :sentDirection)`,
+            })
+            .where('id = :sentCommentId AND deleted_at IS NULL', {
+                sentCommentId: commentId,
+            })
+            .setParameter('sentDirection', direction)
+            .execute();
     }
+
+    // async SQLswitchToLikeCommentCounter(commentId: string): Promise<void> {
+    //     const query = `
+    //         UPDATE public.comments
+    //         SET dislikes_count = GREATEST(0, dislikes_count - 1),
+    //             likes_count    = GREATEST(0, likes_count + 1)
+    //         WHERE id = $1
+    //           AND deleted_at IS NULL;
+    //     `;
+    //
+    //     await this.dataSource.query(query, [commentId]);
+    // }
 
     async SQLswitchToLikeCommentCounter(commentId: string): Promise<void> {
-        const query = `
-            UPDATE public.comments
-            SET dislikes_count = GREATEST(0, dislikes_count - 1),
-                likes_count    = GREATEST(0, likes_count + 1)
-            WHERE id = $1
-              AND deleted_at IS NULL;
-        `;
-
-        await this.dataSource.query(query, [commentId]);
+        await this.commentRepository
+            .createQueryBuilder()
+            .update(Comment)
+            .set({
+                dislikes_count: () => `GREATEST(0, dislikes_count - 1)`,
+                likes_count: () => `GREATEST(0, likes_count + 1)`,
+            })
+            .where('id = :sentCommentId AND deleted_at IS NULL', {
+                sentCommentId: commentId,
+            })
+            .execute();
     }
 
-    async SQLswitchToDislikeCommentCounter(commentId: string): Promise<void> {
-        const query = `
-            UPDATE public.comments
-            SET likes_count    = GREATEST(0, likes_count - 1),
-                dislikes_count = GREATEST(0, dislikes_count + 1)
-            WHERE id = $1
-              AND deleted_at IS NULL;
-        `;
+    // async SQLswitchToDislikeCommentCounter(commentId: string): Promise<void> {
+    //     const query = `
+    //         UPDATE public.comments
+    //         SET likes_count    = GREATEST(0, likes_count - 1),
+    //             dislikes_count = GREATEST(0, dislikes_count + 1)
+    //         WHERE id = $1
+    //           AND deleted_at IS NULL;
+    //     `;
+    //
+    //     await this.dataSource.query(query, [commentId]);
+    // }
 
-        await this.dataSource.query(query, [commentId]);
+
+    async SQLswitchToDislikeCommentCounter(commentId: string): Promise<void> {
+        await this.commentRepository
+            .createQueryBuilder()
+            .update(Comment)
+            .set({
+                dislikes_count: () => `GREATEST(0, dislikes_count + 1)`,
+                likes_count: () => `GREATEST(0, likes_count - 1)`,
+            })
+            .where('id = :sentCommentId AND deleted_at IS NULL', {
+                sentCommentId: commentId,
+            })
+            .execute();
     }
 
 
@@ -174,5 +258,4 @@ export class CommentsCommandRepository {
 
         return SQLComment.reconstructInstance(commentRow);
     }
-
 }

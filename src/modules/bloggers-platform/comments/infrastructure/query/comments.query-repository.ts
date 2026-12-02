@@ -1,12 +1,7 @@
-import { InjectModel } from '@nestjs/mongoose';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { SQLCommentViewDto } from '../../api/view-dto/comments.view-dto';
 import { GetCommentsQueryParams } from '../../api/input-dto/get-comments-query-params.input-dto';
 import { PaginatedViewDto } from '../../../../../core/dto/base.paginated.view-dto';
-import { SortDirection } from '../../../../../core/dto/base.query-params.input-dto';
-import { FlattenMaps, Types } from 'mongoose';
-import { LikeStatus } from '../../../../../core/enums/like-status.enum';
-import { CommentLikesQueryRepository } from '../../../likes/infrastructure/query/comment-likes.query-repository';
 import { DataSource, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Comment } from '../../domain/type-orm-comment.entity';
@@ -25,7 +20,6 @@ export interface SQLcommentQueryRawDto {
 @Injectable()
 export class CommentsQueryRepository {
     constructor(
-        private readonly commentLikesQueryRepository: CommentLikesQueryRepository,
         private readonly dataSource: DataSource,
         @InjectRepository(Comment)
         private readonly commentRepository: Repository<Comment>,
