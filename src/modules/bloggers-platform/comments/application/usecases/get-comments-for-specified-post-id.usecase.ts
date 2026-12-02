@@ -40,6 +40,7 @@ export class GetCommentsForSpecificPostIdHandler implements IQueryHandler<GetCom
                 message: 'Post not found',
             });
         }
+
         return await this.commentsQueryRepository.SQLgetCommentsByPostId({
             postId,
             query,

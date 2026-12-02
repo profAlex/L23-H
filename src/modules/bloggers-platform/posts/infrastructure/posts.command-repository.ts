@@ -276,81 +276,162 @@ export class PostsCommandRepository {
     }
 
 
+    // async SQLifPostExists(postId: string): Promise<boolean> {
+    //     const query = `
+    //         SELECT EXISTS (SELECT 1
+    //                        FROM posts p
+    //                                 INNER JOIN blogs b ON (p.blog_id = b.id)
+    //
+    //                        WHERE p.id = $1
+    //                          AND p.deleted_at IS NULL
+    //                          AND b.deleted_at IS NULL) AS "exists";
+    //     `;
+    //
+    //     const [queryRow] = await this.dataSource.query<{ exists: boolean }[]>(
+    //         query,
+    //         [postId],
+    //     );
+    //
+    //     // console.warn('<-- queryRow?.exists inside postgers value is: ', queryRow?.exists);
+    //
+    //
+    //     return queryRow?.exists ?? false; // на случай если queryRow вернется как undefined по каким-то причинам
+    // }
+
+
     async SQLifPostExists(postId: string): Promise<boolean> {
-        const query = `
-            SELECT EXISTS (SELECT 1
-                           FROM posts p
-                                    INNER JOIN blogs b ON (p.blog_id = b.id)
+        const count = await this.postRepository
+            .createQueryBuilder('p')
+            .innerJoin('p.blog', 'b', 'b.deleted_at IS NULL')
+            .where('p.id = :sentPostId AND p.deleted_at IS NULL', { sentPostId: postId })
+            .getCount();
 
-                           WHERE p.id = $1
-                             AND p.deleted_at IS NULL
-                             AND b.deleted_at IS NULL) AS "exists";
-        `;
+        return count > 0;
 
-        const [queryRow] = await this.dataSource.query<{ exists: boolean }[]>(
-            query,
-            [postId],
-        );
-
-        // console.warn('<-- queryRow?.exists inside postgers value is: ', queryRow?.exists);
-
-
-        return queryRow?.exists ?? false; // на случай если queryRow вернется как undefined по каким-то причинам
     }
+
+
+    // async SQLchangePostLikesCounter(
+    //     postId: string,
+    //     direction: CounterDirection,
+    // ): Promise<void> {
+    //     const query = `
+    //         UPDATE public.posts
+    //         SET likes_count = GREATEST(0, likes_count + $2)
+    //         WHERE id = $1
+    //           AND deleted_at IS NULL;
+    //     `;
+    //
+    //     await this.dataSource.query(query, [postId, direction]);
+    // }
 
 
     async SQLchangePostLikesCounter(
         postId: string,
         direction: CounterDirection,
     ): Promise<void> {
-        const query = `
-            UPDATE public.posts
-            SET likes_count = GREATEST(0, likes_count + $2)
-            WHERE id = $1
-              AND deleted_at IS NULL;
-        `;
-
-        await this.dataSource.query(query, [postId, direction]);
+        await this.postRepository
+            .createQueryBuilder()
+            .update(Post)
+            .set({
+                // встроенный SQL-выразитель для безопасной математики
+                likes_count: () => `GREATEST(0, likes_count + :sentDirection)`,
+            })
+            .where('id = :sentPostId AND deleted_at IS NULL', {
+                sentPostId: postId,
+            })
+            .setParameter('sentDirection', direction)
+            .execute();
     }
+
+
+    // async SQLchangePostDislikesCounter(
+    //     postId: string,
+    //     direction: CounterDirection,
+    // ): Promise<void> {
+    //     const query = `
+    //         UPDATE public.posts
+    //         SET dislikes_count = GREATEST(0, dislikes_count + $2)
+    //         WHERE id = $1
+    //           AND deleted_at IS NULL;
+    //     `;
+    //
+    //     await this.dataSource.query(query, [postId, direction]);
+    // }
 
 
     async SQLchangePostDislikesCounter(
         postId: string,
         direction: CounterDirection,
     ): Promise<void> {
-        const query = `
-            UPDATE public.posts
-            SET dislikes_count = GREATEST(0, dislikes_count + $2)
-            WHERE id = $1
-              AND deleted_at IS NULL;
-        `;
-
-        await this.dataSource.query(query, [postId, direction]);
+        await this.postRepository
+            .createQueryBuilder()
+            .update(Post)
+            .set({
+                // встроенный SQL-выразитель для безопасной математики
+                dislikes_count: () =>
+                    `GREATEST(0, dislikes_count + :sentDirection)`,
+            })
+            .where('id = :sentPostId AND deleted_at IS NULL', {
+                sentPostId: postId,
+            })
+            .setParameter('sentDirection', direction)
+            .execute();
     }
+
+
+    // async SQLswitchToLikePostCounter(postId: string): Promise<void> {
+    //     const query = `
+    //         UPDATE public.posts
+    //         SET dislikes_count = GREATEST(0, dislikes_count - 1),
+    //             likes_count    = GREATEST(0, likes_count + 1)
+    //         WHERE id = $1
+    //           AND deleted_at IS NULL;
+    //     `;
+    //
+    //     await this.dataSource.query(query, [postId]);
+    // }
 
 
     async SQLswitchToLikePostCounter(postId: string): Promise<void> {
-        const query = `
-            UPDATE public.posts
-            SET dislikes_count = GREATEST(0, dislikes_count - 1),
-                likes_count    = GREATEST(0, likes_count + 1)
-            WHERE id = $1
-              AND deleted_at IS NULL;
-        `;
-
-        await this.dataSource.query(query, [postId]);
+        await this.postRepository
+            .createQueryBuilder()
+            .update(Post)
+            .set({
+                dislikes_count: () => `GREATEST(0, dislikes_count - 1)`,
+                likes_count: () => `GREATEST(0, likes_count + 1)`,
+            })
+            .where('id = :sentPostId AND deleted_at IS NULL', {
+                sentPostId: postId,
+            })
+            .execute();
     }
 
 
-    async SQLswitchToDislikePostCounter(postId: string): Promise<void> {
-        const query = `
-            UPDATE public.posts
-            SET likes_count    = GREATEST(0, likes_count - 1),
-                dislikes_count = GREATEST(0, dislikes_count + 1)
-            WHERE id = $1
-              AND deleted_at IS NULL;
-        `;
+    // async SQLswitchToDislikePostCounter(postId: string): Promise<void> {
+    //     const query = `
+    //         UPDATE public.posts
+    //         SET likes_count    = GREATEST(0, likes_count - 1),
+    //             dislikes_count = GREATEST(0, dislikes_count + 1)
+    //         WHERE id = $1
+    //           AND deleted_at IS NULL;
+    //     `;
+    //
+    //     await this.dataSource.query(query, [postId]);
+    // }
 
-        await this.dataSource.query(query, [postId]);
+
+    async SQLswitchToDislikePostCounter(postId: string): Promise<void> {
+        await this.postRepository
+            .createQueryBuilder()
+            .update(Post)
+            .set({
+                dislikes_count: () => `GREATEST(0, dislikes_count + 1)`,
+                likes_count: () => `GREATEST(0, likes_count - 1)`,
+            })
+            .where('id = :sentPostId AND deleted_at IS NULL', {
+                sentPostId: postId,
+            })
+            .execute();
     }
 }

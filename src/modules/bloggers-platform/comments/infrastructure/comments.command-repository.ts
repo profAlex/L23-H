@@ -111,7 +111,7 @@ export class CommentsCommandRepository {
             .createQueryBuilder('c')
             .innerJoin('c.post', 'p', 'p.deleted_at IS NULL')
             .innerJoin('p.blog', 'b', 'b.deleted_at IS NULL')
-            .where('c.id = :commentId', { commentId })
+            .where('c.id = :sentCommentId', { sentCommentId: commentId })
             .andWhere('c.deleted_at IS NULL')
             .getCount();
 
