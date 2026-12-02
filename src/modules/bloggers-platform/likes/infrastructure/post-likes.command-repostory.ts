@@ -71,45 +71,53 @@ export class PostLikesCommandRepository {
         return postLikeStatus.status;
     }
 
+    // для этого метода приходится оставить сырой SQL
+    // изза разницы в поведении insert и select построителей typeORM для таблиц не имеющих typeORM-entity класса
+    // 1. post_likes' для операторов SELECT (внутри QueryBuilder) воспринимает эту строку
+    // буквально как имя таблицы в базе данных и проблем это не вызывает
+    // 2. а вот у строителя вставки (QueryBuilder.insert()) логика устроена совсем иначе.
+    // когда вызывается метод .into(target), TypeORM требует, чтобы target был классом сущности
+    // (Decorated Entity), и эта команда принципиально не умеет принимать туда сырое строковое
+    // имя таблицы вроде 'post_likes'.
+    // поэтому если мы работаем с сырой таблицей - для вставки нам придется использовать сырой SQL через dataSource
+    async SQLupdateLikeStatus(
+        postId: string,
+        userId: string,
+        status: LikeStatus,
+    ): Promise<void> {
+        const query = `
+            INSERT INTO post_likes (post_id, user_id, status, added_at)
+            VALUES ($1, $2, $3, NOW())
+            ON CONFLICT (post_id,
+                user_id) DO UPDATE SET /*comment_id = EXCLUDED.comment_id,
+                                       user_id    = EXCLUDED.user_id,*/
+                status = EXCLUDED.status,
+                added_at = NOW();
+        `;
+
+        const queryParams = [postId, userId, status];
+
+        await this.dataSource.query(query, queryParams);
+    }
+
 
     // async SQLupdateLikeStatus(
     //     postId: string,
     //     userId: string,
     //     status: LikeStatus,
     // ): Promise<void> {
-    //     const query = `
-    //         INSERT INTO post_likes (post_id, user_id, status, added_at)
-    //         VALUES ($1, $2, $3, NOW())
-    //         ON CONFLICT (post_id,
-    //             user_id) DO UPDATE SET /*comment_id = EXCLUDED.comment_id,
-    //                                    user_id    = EXCLUDED.user_id,*/
-    //             status = EXCLUDED.status,
-    //             added_at = NOW();
-    //     `;
-    //
-    //     const queryParams = [postId, userId, status];
-    //
-    //     await this.dataSource.query(query, queryParams);
+    //     await this.postRepository.createQueryBuilder()
+    //         .insert()
+    //         .into('post_likes')
+    //         .values({
+    //             postId: postId,
+    //             userId: userId,
+    //             status: status,
+    //             addedAt: new Date(),
+    //         })
+    //         .orUpdate(['status', 'added_at'], ['post_id', 'user_id'])
+    //         // 1-й аргумент: какие колонки обновлять при конфликте
+    //         // 2-й аргумент: поля составного первичного ключа (конфликт по ним)
+    //         .execute();
     // }
-
-
-    async SQLupdateLikeStatus(
-        postId: string,
-        userId: string,
-        status: LikeStatus,
-    ): Promise<void> {
-        await this.postRepository.createQueryBuilder()
-            .insert()
-            .into('post_likes')
-            .values({
-                postId: postId,
-                userId: userId,
-                status: status,
-                addedAt: new Date(),
-            })
-            .orUpdate(['status', 'added_at'], ['post_id', 'user_id'])
-            // 1-й аргумент: какие колонки обновлять при конфликте
-            // 2-й аргумент: поля составного первичного ключа (конфликт по ним)
-            .execute();
-    }
 }
